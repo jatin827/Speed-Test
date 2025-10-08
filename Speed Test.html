@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1-Minute Typing Speed Test</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom font and base styles */   
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7fafc; /* Light gray background */
+        }
+        /* Style for the text display area */
+        #text-display-container {
+            line-height: 1.8;
+            font-size: 1.25rem; /* large text */
+            text-align: left;
+            user-select: none; /* Prevent selection of the source text */
+            position: relative;
+            min-height: 150px; /* Ensure space before text loads */
+        }
+        /* Highlighting for correct characters */
+        .correct {
+            color: #10b981; /* Emerald green */
+        }
+        /* Highlighting for incorrect characters */
+        .incorrect {
+            background-color: #fca5a5; /* Red tint */
+            color: #dc2626; /* Darker red text */
+            border-radius: 2px;
+        }
+        /* Cursor-like highlight for the current character */
+        .current {
+            border-bottom: 2px solid #3b82f6; /* Blue cursor */
+            background-color: #e0f2fe; /* Light blue background for visibility */
+            padding-bottom: 2px;
+            box-sizing: border-box;
+            font-weight: 600;
+        }
+        /* Style for the user input area */
+        #text-input {
+            resize: none;
+            caret-color: #3b82f6; /* Blue cursor in input field */
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 min-h-screen flex items-center justify-center">
+
+    <div class="w-full max-w-4xl bg-white shadow-2xl rounded-xl p-6 md:p-10 border border-gray-100">
+
+        <h1 class="text-3xl md:text-4xl font-extrabold text-gray-800 mb-6 text-center">
+            Typing Speed Challenge
+        </h1>
+
+        <!-- Stats and Timer Area -->
+        <div class="flex justify-between items-center mb-6 p-4 bg-blue-50 rounded-lg shadow-inner">
+            <div class="text-lg font-semibold text-blue-700">
+                Time Left: <span id="timer" class="text-2xl font-bold">60s</span>
+            </div>
+            <button id="restart-button" onclick="startGame()" class="px-6 py-2 bg-indigo-600 text-white font-bold rounded-full shadow-lg hover:bg-indigo-700 transition duration-150 ease-in-out transform hover:scale-105">
+                Start / Restart Test
+            </button>
+        </div>
+
+        <!-- Text Display Area -->
+        <div id="text-display-container" class="bg-gray-50 p-6 rounded-lg border-2 border-dashed border-gray-300 mb-8 overflow-y-auto max-h-56 shadow-inner text-gray-700">
+            <p id="text-display">
+                Click the **Start / Restart Test** button to begin the 1-minute typing challenge. Your score will be displayed here when the time is up!
+            </p>
+        </div>
+
+        <!-- Input Area -->
+        <textarea id="text-input" 
+                  rows="5" 
+                  class="w-full p-4 border-2 border-gray-300 rounded-lg focus:ring-4 focus:ring-blue-200 focus:border-blue-500 transition duration-150 ease-in-out text-lg text-gray-800" 
+                  placeholder="The moment you start typing, the timer begins..."
+                  oninput="handleInput()"
+                  disabled></textarea>
+
+        <!-- Results Modal/Area -->
+        <div id="results-area" class="mt-6 p-6 bg-green-50 rounded-lg shadow-xl hidden">
+            <h3 class="text-2xl font-bold text-green-700 mb-4">Test Complete!</h3>
+            <div class="grid grid-cols-2 gap-4 text-lg">
+                <div class="p-3 bg-green-100 rounded-lg">
+                    <span class="font-bold text-gray-600 block">Speed (WPM):</span>
+                    <span id="wpm-result" class="text-3xl font-extrabold text-green-600">0</span>
+                </div>
+                <div class="p-3 bg-red-100 rounded-lg">
+                    <span class="font-bold text-gray-600 block">Mistakes:</span>
+                    <span id="mistakes-result" class="text-3xl font-extrabold text-red-600">0</span>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- Global Variables and Setup ---
+        
+        // Define the repeating sentence with a trailing space/punctuation for clear separation
+        const pangramPhrase = "The quick brown fox jumps over the lazy dog. "; 
+        const fullSentenceLength = pangramPhrase.length; // Used to determine where to place the line break
+
+        // Repeat the phrase 10 times to ensure the test text is long enough for a 60-second test
+        const targetTextPool = pangramPhrase.repeat(10).trim(); 
+
+        // The stories array now only contains the long, repeated pangram string
+        const stories = [targetTextPool]; 
+
+        let targetText = '';
+        let timerInterval = null;
+        let timeRemaining = 60; // 60 seconds
+        let isTyping = false;
+        // MISTAKES: Removed the 'mistakes' global variable since it's now calculated at the end.
+        let charIndex = 0;
+
+        // DOM elements
+        const textDisplay = document.getElementById('text-display');
+        const textInput = document.getElementById('text-input');
+        const timerElement = document.getElementById('timer');
+        const resultsArea = document.getElementById('results-area');
+        const wpmResult = document.getElementById('wpm-result');
+        const mistakesResult = document.getElementById('mistakes-result');
+
+        // --- Core Functions ---
+
+        /**
+         * Initializes or restarts the game.
+         */
+        function startGame() {
+            // 1. Reset state
+            clearInterval(timerInterval);
+            timeRemaining = 60;
+            isTyping = false;
+            // MISTAKES: No need to reset the 'mistakes' counter here anymore.
+            charIndex = 0;
+
+            // 2. Select and format text (always selecting the single, long pangram text)
+            targetText = stories[0]; 
+            
+            // Populate the display with spanned characters for highlighting
+            textDisplay.innerHTML = targetText.split('').map((char, index) => {
+                let spanClass = index === 0 ? 'current' : '';
+                let content = `<span id="char-${index}" class="${spanClass}">${char}</span>`;
+                
+                // Insert line breaks to separate repeated sentences visually.
+                if ((index + 1) % fullSentenceLength === 0 && index < targetText.length - 1) {
+                    content += '<br><br>'; // Add a double break for sentence separation
+                }
+                
+                return content;
+            }).join('');
+            
+            // 3. Reset UI
+            timerElement.textContent = `${timeRemaining}s`;
+            textInput.value = '';
+            textInput.disabled = false;
+            textInput.focus();
+            resultsArea.classList.add('hidden');
+        }
+
+        /**
+         * Starts the 60-second countdown timer.
+         */
+        function startTimer() {
+            isTyping = true;
+            timerInterval = setInterval(() => {
+                timeRemaining--;
+                timerElement.textContent = `${timeRemaining}s`;
+
+                if (timeRemaining <= 0) {
+                    clearInterval(timerInterval);
+                    calculateResults();
+                }
+            }, 1000);
+        }
+
+        /**
+         * Handles user input, checks for accuracy, tracks mistakes, and updates UI.
+         */
+        function handleInput() {
+            // Start the timer on the very first keystroke
+            if (!isTyping) {
+                startTimer();
+            }
+
+            const typedText = textInput.value;
+            const currentTypedLength = typedText.length;
+            
+            // Handle backspace/deletion
+            if (currentTypedLength < charIndex) {
+                // Clear the class of the character that was just backspaced over
+                const backspacedCharSpan = document.getElementById(`char-${charIndex - 1}`);
+                if (backspacedCharSpan) {
+                    backspacedCharSpan.className = ''; 
+                }
+                charIndex = currentTypedLength;
+                
+            } 
+            // Handle new character entry
+            else if (currentTypedLength > charIndex) {
+                const lastTypedChar = typedText[currentTypedLength - 1];
+                const currentCharSpan = document.getElementById(`char-${charIndex}`);
+                const currentTargetChar = targetText[charIndex];
+                
+                if (!currentCharSpan) {
+                    // Check if test is fully completed (should ideally be caught below, but as a safeguard)
+                    if (currentTypedLength >= targetText.length) {
+                         clearInterval(timerInterval);
+                         calculateResults();
+                    }
+                    return; 
+                }
+
+                if (lastTypedChar === currentTargetChar) {
+                    currentCharSpan.className = 'correct';
+                } else {
+                    currentCharSpan.className = 'incorrect';
+                }
+                
+                // Move index forward
+                charIndex++;
+            }
+            
+            // Update the cursor position (current character highlight)
+            updateCursor();
+
+            // Check if the whole paragraph is done
+            if (currentTypedLength === targetText.length) {
+                clearInterval(timerInterval);
+                calculateResults();
+            }
+        }
+        
+        /**
+         * Visually moves the 'cursor' highlight to the next character to be typed.
+         */
+        function updateCursor() {
+            // Clear all previous 'current' highlights
+            document.querySelectorAll('.current').forEach(span => {
+                span.classList.remove('current');
+            });
+
+            // Set the new 'current' highlight
+            const nextCharSpan = document.getElementById(`char-${charIndex}`);
+            if (nextCharSpan) {
+                // Only add 'current' if it hasn't been typed (or if it's the start)
+                if (charIndex < targetText.length) {
+                    nextCharSpan.classList.add('current');
+                }
+            }
+        }
+
+        /**
+         * Calculates Words Per Minute (WPM) and displays all results.
+         */
+        function calculateResults() {
+            textInput.disabled = true; // Lock the input field
+            isTyping = false; // Stop internal typing state
+            
+            const typedText = textInput.value;
+            let correctChars = 0;
+            let finalMistakes = 0; // The true count of errors remaining in the text
+
+            // Calculate final correct characters and mistakes based on the final typed length
+            const comparisonLength = Math.min(typedText.length, targetText.length);
+
+            for (let i = 0; i < comparisonLength; i++) {
+                if (typedText[i] === targetText[i]) {
+                    correctChars++;
+                } else {
+                    finalMistakes++;
+                }
+            }
+            
+            // If the user typed more than the target text, those extra characters are also mistakes
+            if (typedText.length > targetText.length) {
+                finalMistakes += (typedText.length - targetText.length);
+            }
+
+            // WPM Formula: (Correct Characters / 5) / (Time Elapsed in Minutes)
+            const timeElapsed = 60 - timeRemaining;
+            const timeInMinutes = timeElapsed / 60;
+
+            // Prevent division by zero if time is less than 1 second
+            const wpm = timeInMinutes > 0 ? Math.round((correctChars / 5) / timeInMinutes) : 0;
+            
+            // Display results
+            wpmResult.textContent = wpm;
+            mistakesResult.textContent = finalMistakes; // Use the accurately calculated final mistake count
+            resultsArea.classList.remove('hidden');
+
+            // Scroll the results into view on mobile
+            resultsArea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        // --- Initialization ---
+        window.onload = () => {
+            // Start the game immediately on load to set up the initial paragraph
+            startGame();
+            textInput.disabled = true; // Disable until user clicks start
+            textInput.placeholder = "Click 'Start / Restart Test' to begin!";
+        };
+
+    </script>
+</body>
+</html>
